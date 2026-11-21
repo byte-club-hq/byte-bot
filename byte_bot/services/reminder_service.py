@@ -27,6 +27,8 @@ class Reminder:
     scheduled_at: int
     sent_at: int | None
     canceled_at: int | None
+    ocurrence_id: str | None
+    is_ocurrence_override: bool
 
 REMINDER_COLUMNS = """
     id,
@@ -39,7 +41,9 @@ REMINDER_COLUMNS = """
     event_start,
     scheduled_at,
     sent_at,
-    canceled_at
+    canceled_at,
+    ocurrence_id,
+    is_ocurrence_override
 """
 
 def row_to_rule(row: sqlite3.Row) -> ReminderRule:
@@ -66,6 +70,8 @@ def row_to_reminder(row: sqlite3.Row) -> Reminder:
         scheduled_at=row["scheduled_at"],
         sent_at=row["sent_at"],
         canceled_at=row["canceled_at"],
+        ocurrence_id=row["ocurrence_id"],
+        is_ocurrence_override=row["is_ocurrence_override"]
     )
 
 
@@ -308,7 +314,7 @@ class ReminderService:
         return cursor.rowcount > 0
 
 
-    def update_reminders_for_event(self, event_id, name, url, start_time):
+    def update_reminders_for_event(self, event_id, name, url, start_time, ocurrence_id=None, is_ocurrence_override=False):
         with self.db.get_connection() as connection:
             with connection:
                 cursor = connection.execute(
@@ -318,7 +324,9 @@ class ReminderService:
                         event_name = ?,
                         url = ?,
                         event_start = ?,
-                        scheduled_at = ? - (event_start - scheduled_at)
+                        scheduled_at = ? - (event_start - scheduled_at),
+                        ocurrence_id = ?,
+                        is_ocurrence_override = ?
                     WHERE event_id = ?
                         AND sent_at IS NULL
                         AND canceled_at IS NULL
@@ -330,12 +338,14 @@ class ReminderService:
                         url,
                         start_time,
                         start_time,
-                        event_id
+                        ocurrence_id,
+                        is_ocurrence_override,
+                        event_id,
                     ),
                 )
 
                 rows = cursor.fetchall()
-
+        
         return [
             row_to_reminder(row)
             for row in rows

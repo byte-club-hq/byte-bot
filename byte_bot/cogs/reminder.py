@@ -81,7 +81,10 @@ class CustomEvent:
     status: int  # complete, cancelled
     url: str
     is_recurring: bool
-    is_cancelled: bool
+    is_canceled: bool
+    ocurrence_id: str | None = None
+    original_start_time: int | None = None # timestamp
+    is_ocurrence_override: bool = False
 
 
 def get_datetime(time_str: str) -> datetime:
@@ -103,11 +106,11 @@ def get_timestamp(time_str: str):
 def get_formatted_event(raw_event):
     is_recurring = bool(raw_event.get("recurrence_rule"))
     start_time = raw_event.get("scheduled_start_time")
-    timestamp_start_time = get_timestamp(
-        raw_event.get("scheduled_start_time")
-    )  ## Check if this is the correct start time
+    timestamp_start_time = get_timestamp(start_time)  if start_time else None 
+    
     exceptions = raw_event.get("guild_scheduled_event_exceptions")
     event_status = int(raw_event.get("status"))
+    
     next_ocurrence_status = None
     event_id = int(raw_event.get("id"))
     guild_id = raw_event.get("guild_id")
@@ -121,29 +124,44 @@ def get_formatted_event(raw_event):
             status=CANCELED_EVENT,  # Check status 1,2,3,4
             url=f"https://discord.com/events/{guild_id}/{event_id}",
             is_recurring=is_recurring,
-            is_cancelled=True,
+            is_canceled=True,
         )
 
     if is_recurring and exceptions:
         for exception in exceptions:
             exception_id = exception["event_exception_id"]
-            timestamp = snowflake_to_timestamp(exception_id)
-            if timestamp == timestamp_start_time:
-                is_canceled = exception["is_canceled"]
-                next_ocurrence_status = CANCELED_EVENT if is_canceled else event_status
+            ocurrence_original_timestamp = snowflake_to_timestamp(exception_id)
+            
+            if ocurrence_original_timestamp == timestamp_start_time:
+                is_canceled_ocurrence = exception.get("is_canceled")
+                next_ocurrence_status = CANCELED_EVENT if is_canceled_ocurrence else event_status
+
                 next_ocurrence_start_time = exception.get("scheduled_start_time")
-                timestamp_start_time = get_timestamp(next_ocurrence_start_time) if next_ocurrence_start_time else None
-                break
+                next_timestamp_start_time = get_timestamp(next_ocurrence_start_time) if next_ocurrence_start_time else None
+                return CustomEvent(
+                        id=event_id,
+                        name=raw_event.get("name"),
+                        description=raw_event.get("description"),
+                        start_time=timestamp_to_datetime(next_timestamp_start_time),
+                        status=next_ocurrence_status,  # Check status 1,2,3,4
+                        url=f"https://discord.com/events/{guild_id}/{event_id}",
+                        is_recurring=True,
+                        is_canceled=event_status == CANCELED_EVENT,
+                        ocurrence_id=exception_id,
+                        original_start_time=ocurrence_original_timestamp,
+                        is_ocurrence_override=not is_canceled_ocurrence,
+                    )
 
     return CustomEvent(
         id=event_id,
         name=raw_event.get("name"),
         description=raw_event.get("description"),
         start_time=timestamp_to_datetime(timestamp_start_time),
-        status=next_ocurrence_status if next_ocurrence_status else event_status,  # Check status 1,2,3,4
+        status=event_status,  # Check status 1,2,3,4
         url=f"https://discord.com/events/{guild_id}/{event_id}",
         is_recurring=is_recurring,
-        is_cancelled=event_status == CANCELED_EVENT,
+        is_canceled=event_status == CANCELED_EVENT,
+        original_start_time=timestamp_start_time,
     )
 
 
@@ -332,6 +350,7 @@ class ReminderCog(commands.Cog):
             name=f"Rule reminder id: {new_rule.id}",
             value=(
                 f"Event id: {new_rule.event_id}\n"
+                f"Event name: **{event.name}**\n"
                 f"# channel: <#{new_rule.channel_id}>\n"
                 f"⏱️ minutes before: {new_rule.minutes_before}\n"
                 f"📄 text: {new_rule.text}\n"
@@ -440,41 +459,98 @@ class ReminderCog(commands.Cog):
 
         return new_rules
 
+
+    def _sync_regular_event(self, event_id, reminders, event):
+        actual_start_time = int(event.start_time.timestamp())
+
+        event_changed = any(
+            reminder.event_name != event.name
+            or reminder.url != event.url
+            or reminder.event_start != actual_start_time
+            for reminder in reminders
+        )
+
+        if not event_changed:
+            return
+
+        updated_reminders = self.db_service.update_reminders_for_event(
+            event_id=event_id,
+            name=event.name,
+            url=event.url,
+            start_time=actual_start_time,
+        )
+
+        if updated_reminders:
+            logger.debug(f"Updated reminders : {len(updated_reminders)} for {event.name}")
+        else:
+            logger.debug("No reminders were updated")
+
+
+    def _sync_recurring_event(self, event_id, reminders, event):
+        actual_start_time = int(event.start_time.timestamp())
+
+        # Preserve a previously detected occurrence override when Discord
+        # temporarily stops returning its exception.
+        existing_override = next(
+            (
+                reminder
+                for reminder in reminders
+                if reminder.is_ocurrence_override
+            ),
+            None,
+        )
+
+        if existing_override and not event.is_ocurrence_override:
+            # Update metadata without changing the persisted occurrence time.
+            return
+
+        event_changed = any(
+            reminder.event_name != event.name
+            or reminder.url != event.url
+            or reminder.event_start != actual_start_time
+            for reminder in reminders
+        )
+
+        logger.debug("--------reminder")
+        logger.debug(reminders)
+
+        logger.debug("----event")
+        logger.debug(event)
+
+        if not event_changed:
+            return
+
+        updated_reminders = self.db_service.update_reminders_for_event(
+            event_id=event_id,
+            name=event.name,
+            url=event.url,
+            start_time=actual_start_time,
+            ocurrence_id=event.ocurrence_id,
+            is_ocurrence_override=event.is_ocurrence_override,
+        )
+
+        if updated_reminders:
+            logger.debug(f"Updated reminders : {len(updated_reminders)} for {event.name}")
+        else:
+            logger.debug("No reminders were updated")
+
+    
     def sync_events_w_reminders(self, reminders_by_event, events_by_id):
         for event_id, reminders in reminders_by_event.items():
-            # Check if the event_id in in the discord events
-            # If not this event was removed in the lines above
             event = events_by_id.get(event_id)
 
             if event is None:
                 continue
 
-            actual_start_time = int(event.start_time.timestamp())
-            url = event.url
-            name = event.name
-
-            event_changed = any(
-                reminder.event_name != event.name
-                or reminder.url != event.url
-                or reminder.event_start != actual_start_time
-                for reminder in reminders
-            )
-
-            if not event_changed:
+            if event.start_time is None:
+                logger.warning("Event %s has no start time. Skipping sync.", event_id)
                 continue
 
-            # Update reminders because changed event
-            updated_reminders = self.db_service.update_reminders_for_event(
-                event_id=event_id,
-                name=name,
-                url=url,
-                start_time=actual_start_time,
-            )
-
-            if updated_reminders:
-                logger.debug(f"Updated reminders : {len(updated_reminders)} for {name}")
+            if event.is_recurring:
+                self._sync_recurring_event(event_id, reminders, event)
             else:
-                logger.debug("No reminders were updated")
+                self._sync_regular_event(event_id, reminders, event)
+
 
     @tasks.loop(minutes=SYNC_REMINDER_LOOP_TIME)
     async def sync_reminders(self):
@@ -489,12 +565,12 @@ class ReminderCog(commands.Cog):
             )
             return
 
-        guild = channel.guild
-
         try:
+            guild = channel.guild
             data = await self.bot.http.get_scheduled_events(guild_id=guild.id, with_user_count=False)
+            logger.debug(data)
             events = get_formatted_events(data)
-
+            logger.debug(events)
         except discord.DiscordServerError as e:
             logger.warning(
                 "Discord server error while fetching scheduled events: %s",
@@ -510,11 +586,21 @@ class ReminderCog(commands.Cog):
             )
             return
 
-        # event_by_id stores {event_id: event}
-        events_by_id = {
-            int(event.id): event for event in events if (not event.is_cancelled and event.status != COMPLETED_EVENT)
-        }
+        # event_by_id stores {event_id: event...}
+        # events_by_id = {
+        #     int(event.id): event for event in events if (not event.is_canceled and event.status != COMPLETED_EVENT) and (event.start_time and event_status
+        # }
 
+        events_by_id = {}
+
+        for event in events:
+            if event.is_canceled:
+                continue
+            if event.status == COMPLETED_EVENT:
+                continue
+                
+            events_by_id[int(event.id)] = event
+            
         # get reminder rules
         rules = self.db_service.get_reminders_rules()
 
@@ -540,10 +626,17 @@ class ReminderCog(commands.Cog):
         # Cancel past reminders
         self.db_service.cancel_expired_reminders(now)
 
+        # Cancel next single event reminder from a recurring event if the single event is canceled
+        for event_id, event in events_by_id.copy().items():
+            if not event.is_canceled and event.start_time is None: # It could works also (event.is_recurring and event.status==EVENT_CANCELED)
+                self.db_service.cancel_reminders_for_event(event_id, now)
+                # remove from the dictionary to avoid creating a new reminders
+                del events_by_id[event.id]
+                
         # get reminders
         reminders = self.db_service.get_unsent_reminders()
 
-        # reminders_by_event stores {event_id: [reminder1, reminder2 ...]}
+        # reminders_by_event stores {event_id: [reminder1, reminder2 ...]...}
         reminders_by_event = {}
         for reminder in reminders:
             if reminder.event_start <= now:
@@ -643,8 +736,11 @@ class ReminderCog(commands.Cog):
                     with_user_count=False,
                 )
                 event = get_formatted_event(raw_event)
-                # If the event has different start time the event show canceled status do not send the reminder
-                if int(event.start_time.timestamp()) != reminder.event_start or event.status == CANCELED_EVENT:
+                # If the even has different start time the event show canceled status do not send the reminder
+                if int(event.start_time.timestamp()) != reminder.event_start and not reminder.is_ocurrence_override:
+                    continue
+
+                if event.status == CANCELED_EVENT:
                     continue
 
                 sent = await self.send_reminder(reminder)

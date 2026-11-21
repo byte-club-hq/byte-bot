@@ -99,7 +99,9 @@ class DatabaseService:
                         event_start INTEGER NOT NULL,
                         scheduled_at INTEGER,
                         sent_at INTEGER,
-                        canceled_at INTEGER
+                        canceled_at INTEGER,
+                        ocurrence_id TEXT DEFAULT NULL,
+                        is_ocurrence_override BOOLEAN NOT NULL DEFAULT FALSE
                     )
                     """
                 )

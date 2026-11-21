@@ -38,6 +38,11 @@ def make_event(
     url="https://example.com/event",
     start_time=None,
     status=discord.EventStatus.scheduled,
+    is_recurring=False,
+    is_canceled=False,
+    ocurrence_id=None,
+    original_start_time=None,
+    is_ocurrence_override=False,
 ):
     if start_time is None:
         start_time = datetime.now(timezone.utc) + timedelta(hours=2)
@@ -49,6 +54,11 @@ def make_event(
         start_time=start_time,
         status=status,
         description="Event description",
+        is_recurring=is_recurring,
+        is_canceled=is_canceled,
+        ocurrence_id=ocurrence_id,
+        original_start_time=original_start_time,
+        is_ocurrence_override=is_ocurrence_override,
     )
 
 
@@ -362,7 +372,7 @@ def test_cancelled_recurring_event_occurrence(recurring_event):
 
     assert event.is_recurring is True
     assert event.status == CANCELED_EVENT
-    assert event.is_cancelled is False
+    assert event.is_canceled is False
 
 
 def test_cancelled_recurring_event_occurrence_all(recurring_event):
@@ -374,7 +384,7 @@ def test_cancelled_recurring_event_occurrence_all(recurring_event):
 
     assert event.is_recurring is True
     assert event.status == CANCELED_EVENT
-    assert event.is_cancelled is True
+    assert event.is_canceled is True
 
 def test_recurring_event_occurrence_start_time_changed(recurring_event):
     """A modified occurrence should use its new scheduled start time."""
@@ -407,7 +417,7 @@ def test_recurring_event_occurrence_start_time_changed(recurring_event):
     assert event.is_recurring is True
     assert event.start_time == expected_start
     assert event.status == SCHEDULED_EVENT
-    assert event.is_cancelled is False
+    assert event.is_canceled is False
 
 
 def test_unrelated_exception_does_not_modify_event(recurring_event):
@@ -435,4 +445,4 @@ def test_unrelated_exception_does_not_modify_event(recurring_event):
 
     assert event.start_time == original_start
     assert event.status == SCHEDULED_EVENT
-    assert event.is_cancelled is False
+    assert event.is_canceled is False

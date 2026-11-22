@@ -40,9 +40,9 @@ def make_event(
     status=discord.EventStatus.scheduled,
     is_recurring=False,
     is_canceled=False,
-    ocurrence_id=None,
+    occurrence_id=None,
     original_start_time=None,
-    is_ocurrence_override=False,
+    is_occurrence_override=False,
 ):
     if start_time is None:
         start_time = datetime.now(timezone.utc) + timedelta(hours=2)
@@ -56,9 +56,9 @@ def make_event(
         description="Event description",
         is_recurring=is_recurring,
         is_canceled=is_canceled,
-        ocurrence_id=ocurrence_id,
+        occurrence_id=occurrence_id,
         original_start_time=original_start_time,
-        is_ocurrence_override=is_ocurrence_override,
+        is_occurrence_override=is_occurrence_override,
     )
 
 

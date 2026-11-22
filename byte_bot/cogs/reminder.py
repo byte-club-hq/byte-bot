@@ -86,9 +86,9 @@ class CustomEvent:
     url: str
     is_recurring: bool # If the event is recurring this value is set to true otherwise is False
     is_canceled: bool # This value is set to true only when the whole event is canceled otherwise is False 
-    ocurrence_id: str | None = None #belongs to the next ocurrence if the event is recurring
+    occurrence_id: str | None = None #belongs to the next ocurrence if the event is recurring
     original_start_time: int | None = None # timestamp, #belongs to the next ocurrence if the event is recurring
-    is_ocurrence_override: bool = False # if there the event has an exception for the next ocurrence this will be True
+    is_occurrence_override: bool = False # if there the event has an exception for the next ocurrence this will be True
 
 
 def get_datetime(time_str: str) -> datetime:
@@ -151,9 +151,9 @@ def get_formatted_event(raw_event):
                         url=f"https://discord.com/events/{guild_id}/{event_id}",
                         is_recurring=True,
                         is_canceled=event_status == CANCELED_EVENT,
-                        ocurrence_id=exception_id,
+                        occurrence_id=exception_id,
                         original_start_time=ocurrence_original_timestamp,
-                        is_ocurrence_override=not is_canceled_ocurrence,
+                        is_occurrence_override=not is_canceled_ocurrence,
                     )
 
     return CustomEvent(
@@ -502,12 +502,12 @@ class ReminderCog(commands.Cog):
             (
                 reminder
                 for reminder in reminders
-                if reminder.is_ocurrence_override
+                if reminder.is_occurrence_override
             ),
             None,
         )
 
-        if existing_override and not event.is_ocurrence_override:
+        if existing_override and not event.is_occurrence_override:
             # Update metadata without changing the persisted occurrence time.
             return
 
@@ -526,8 +526,8 @@ class ReminderCog(commands.Cog):
             name=event.name,
             url=event.url,
             start_time=actual_start_time,
-            ocurrence_id=event.ocurrence_id,
-            is_ocurrence_override=event.is_ocurrence_override,
+            occurrence_id=event.occurrence_id,
+            is_occurrence_override=event.is_occurrence_override,
         )
 
         if updated_reminders:
@@ -734,7 +734,7 @@ class ReminderCog(commands.Cog):
                 )
                 event = get_formatted_event(raw_event)
                 # If the even has different start time the event show canceled status do not send the reminder
-                if int(event.start_time.timestamp()) != reminder.event_start and not reminder.is_ocurrence_override:
+                if int(event.start_time.timestamp()) != reminder.event_start and not reminder.is_occurrence_override:
                     continue
 
                 if event.status == CANCELED_EVENT:

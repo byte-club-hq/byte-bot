@@ -27,8 +27,8 @@ class Reminder:
     scheduled_at: int
     sent_at: int | None
     canceled_at: int | None
-    ocurrence_id: str | None
-    is_ocurrence_override: bool
+    occurrence_id: str | None
+    is_occurrence_override: bool
 
 REMINDER_COLUMNS = """
     id,
@@ -42,8 +42,8 @@ REMINDER_COLUMNS = """
     scheduled_at,
     sent_at,
     canceled_at,
-    ocurrence_id,
-    is_ocurrence_override
+    occurrence_id,
+    is_occurrence_override
 """
 
 def row_to_rule(row: sqlite3.Row) -> ReminderRule:
@@ -70,8 +70,8 @@ def row_to_reminder(row: sqlite3.Row) -> Reminder:
         scheduled_at=row["scheduled_at"],
         sent_at=row["sent_at"],
         canceled_at=row["canceled_at"],
-        ocurrence_id=row["ocurrence_id"],
-        is_ocurrence_override=row["is_ocurrence_override"]
+        occurrence_id=row["occurrence_id"],
+        is_occurrence_override=row["is_occurrence_override"]
     )
 
 
@@ -314,7 +314,7 @@ class ReminderService:
         return cursor.rowcount > 0
 
 
-    def update_reminders_for_event(self, event_id, name, url, start_time, ocurrence_id=None, is_ocurrence_override=False):
+    def update_reminders_for_event(self, event_id, name, url, start_time, occurrence_id=None, is_occurrence_override=False):
         with self.db.get_connection() as connection:
             with connection:
                 cursor = connection.execute(
@@ -325,8 +325,8 @@ class ReminderService:
                         url = ?,
                         event_start = ?,
                         scheduled_at = ? - (event_start - scheduled_at),
-                        ocurrence_id = ?,
-                        is_ocurrence_override = ?
+                        occurrence_id = ?,
+                        is_occurrence_override = ?
                     WHERE event_id = ?
                         AND sent_at IS NULL
                         AND canceled_at IS NULL
@@ -338,8 +338,8 @@ class ReminderService:
                         url,
                         start_time,
                         start_time,
-                        ocurrence_id,
-                        is_ocurrence_override,
+                        occurrence_id,
+                        is_occurrence_override,
                         event_id,
                     ),
                 )

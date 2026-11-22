@@ -74,17 +74,21 @@ def format_reminder_time(minutes: int) -> str:
 
 @dataclass
 class CustomEvent:
+    """
+    This Class was created for storing the values of the next ocurrence of an series event or single event
+
+    """
     id: str | int
     name: str
     description: str
-    start_time: datetime  # timestamp int(event.start_time.timestamp())
-    status: int  # complete, cancelled
+    start_time: datetime  # timestamp int(event.start_time.timestamp()) belongs to the next ocurrence if the event is recurring
+    status: int  # complete, cancelled, belongs to the next ocurrence if the event is recurring
     url: str
-    is_recurring: bool
-    is_canceled: bool
-    ocurrence_id: str | None = None
-    original_start_time: int | None = None # timestamp
-    is_ocurrence_override: bool = False
+    is_recurring: bool # If the event is recurring this value is set to true otherwise is False
+    is_canceled: bool # This value is set to true only when the whole event is canceled otherwise is False 
+    ocurrence_id: str | None = None #belongs to the next ocurrence if the event is recurring
+    original_start_time: int | None = None # timestamp, #belongs to the next ocurrence if the event is recurring
+    is_ocurrence_override: bool = False # if there the event has an exception for the next ocurrence this will be True
 
 
 def get_datetime(time_str: str) -> datetime:
@@ -395,14 +399,17 @@ class ReminderCog(commands.Cog):
 
         for reminder in reminders:
             embed.add_field(
-                name=f"Reminder will be sent to channel <#{reminder.channel_id}> at <t:{reminder.scheduled_at}:F>",
+                name=f"Reminder for {reminder.event_name} event",
                 value=(
-                    f"Event id: {reminder.event_id}\n"
-                    f"rule id: {reminder.rule_id}\n"
+                    f"Will be send at: **<t:{reminder.scheduled_at}:F>**\n"
+                    f"Will be send on **<#{reminder.channel_id}>** channel\n"
+                    f"Reminder rule id: {reminder.rule_id}\n"
+                    f"Event Details:\n"
                     f"Event name: {reminder.event_name}\n"
+                    f"Event time: <t:{reminder.event_start}:F>\n"
+                    f"Event id: {reminder.event_id}\n"
                     f"Text: {reminder.description}\n"
-                    f"url: {reminder.url}\n"
-                    f"Event time: <t:{reminder.event_start}:F>\n\n"
+                    f"url: {reminder.url}\n\n"
                 ),
                 inline=False,
             )
@@ -511,12 +518,6 @@ class ReminderCog(commands.Cog):
             for reminder in reminders
         )
 
-        logger.debug("--------reminder")
-        logger.debug(reminders)
-
-        logger.debug("----event")
-        logger.debug(event)
-
         if not event_changed:
             return
 
@@ -568,9 +569,10 @@ class ReminderCog(commands.Cog):
         try:
             guild = channel.guild
             data = await self.bot.http.get_scheduled_events(guild_id=guild.id, with_user_count=False)
-            logger.debug(data)
             events = get_formatted_events(data)
-            logger.debug(events)
+            # Used for debugging
+            # logger.debug(data)
+            # logger.debug(events)
         except discord.DiscordServerError as e:
             logger.warning(
                 "Discord server error while fetching scheduled events: %s",
@@ -585,11 +587,6 @@ class ReminderCog(commands.Cog):
                 e,
             )
             return
-
-        # event_by_id stores {event_id: event...}
-        # events_by_id = {
-        #     int(event.id): event for event in events if (not event.is_canceled and event.status != COMPLETED_EVENT) and (event.start_time and event_status
-        # }
 
         events_by_id = {}
 
@@ -632,7 +629,7 @@ class ReminderCog(commands.Cog):
                 self.db_service.cancel_reminders_for_event(event_id, now)
                 # remove from the dictionary to avoid creating a new reminders
                 del events_by_id[event.id]
-                
+
         # get reminders
         reminders = self.db_service.get_unsent_reminders()
 

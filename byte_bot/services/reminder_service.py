@@ -351,6 +351,35 @@ class ReminderService:
             for row in rows
         ]
 
+    def update_reminders_for_event_description(self, event_id, name, url):
+            with self.db.get_connection() as connection:
+                with connection:
+                    cursor = connection.execute(
+                        f"""
+                        UPDATE reminders
+                        SET 
+                            event_name = ?,
+                            url = ?,
+                        WHERE event_id = ?
+                            AND sent_at IS NULL
+                            AND canceled_at IS NULL
+                        RETURNING {REMINDER_COLUMNS}
+                            
+                        """,
+                        (
+                            name,
+                            url,
+                            event_id,
+                        ),
+                    )
+    
+                    rows = cursor.fetchall()
+            
+            return [
+                row_to_reminder(row)
+                for row in rows
+            ]
+    
     def remove_rule(self, rule_id: int, timestamp: int) -> bool:
 
         self.cancel_reminder_by_rule(rule_id, timestamp)

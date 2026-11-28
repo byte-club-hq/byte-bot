@@ -509,6 +509,11 @@ class ReminderCog(commands.Cog):
 
         if existing_override and not event.is_occurrence_override:
             # Update metadata without changing the persisted occurrence time.
+            self.db_service.update_reminders_for_event_description(
+                event_id=event_id,
+                name=event.name,
+                url=event.url,
+            )
             return
 
         event_changed = any(

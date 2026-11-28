@@ -716,8 +716,17 @@ class ReminderCog(commands.Cog):
         reminders = self.db_service.get_unsent_reminders()
         now = int(time.time())  # get the now timestamp in abs seconds
 
+        
         # Get the guild
         channel = self.bot.get_channel(self.bot.feature_forum_channel_id)
+        
+        if channel is None:
+            logger.error(
+                "Feature forum channel %s was not found",
+                self.bot.feature_forum_channel_id,
+            )
+            return
+        
         guild = channel.guild
 
         for reminder in reminders:
@@ -727,18 +736,40 @@ class ReminderCog(commands.Cog):
 
             if reminder.scheduled_at <= now:
                 # Check if the event is up
-                raw_event = await self.bot.http.get_scheduled_event(
-                    guild_id=guild.id,
-                    guild_scheduled_event_id=reminder.event_id,
-                    with_user_count=False,
-                )
+                
+                try:
+                    raw_event = await self.bot.http.get_scheduled_event(
+                        guild_id=guild.id,
+                        guild_scheduled_event_id=reminder.event_id,
+                        with_user_count=False,
+                    )
+                except discord.DiscordServerError as e:
+                    logger.warning(
+                        "Discord server error while fetching scheduled event: %s",
+                        e,
+                    )
+                    return
+        
+                except discord.HTTPException as e:
+                    logger.warning(
+                        "Discord HTTP error while fetching scheduled event: status=%s error=%s",
+                        e.status,
+                        e,
+                    )
+                    return
+                
                 event = get_formatted_event(raw_event)
                 # If the even has different start time the event show canceled status do not send the reminder
-                if int(event.start_time.timestamp()) != reminder.event_start and not reminder.is_occurrence_override:
-                    continue
 
                 if event.status == CANCELED_EVENT:
                     continue
+
+                if event.start_time is None:
+                    continue
+                
+                if int(event.start_time.timestamp()) != reminder.event_start and not reminder.is_occurrence_override:
+                    continue
+
 
                 sent = await self.send_reminder(reminder)
 

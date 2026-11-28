@@ -5,7 +5,7 @@ import time
 import discord
 import pytest
 
-from byte_bot.cogs.reminder import ReminderCog, snowflake_to_timestamp
+from byte_bot.cogs.reminder import ReminderCog
 
 from byte_bot.cogs.reminder import (
     get_formatted_events,
@@ -344,12 +344,6 @@ def test_cancelled_recurring_event_occurrence(recurring_event):
     recurring_event["scheduled_start_time"] = (
         "2026-11-16T18:00:00+00:00"
     )
-
-    exception_id = str(
-        (int(recurring_event["scheduled_start_time"].replace(
-            "-", ""
-        )[:0] or 0))
-    ) if False else None
 
     # The exception must identify the original occurrence.
     # We construct the snowflake from its Unix timestamp.

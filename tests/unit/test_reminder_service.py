@@ -229,7 +229,7 @@ def test_cancel_expired_reminders(service):
     assert reminders[0].event_id == 3
 
 def test_update_reminders_for_event_preserves_offset(service):
-    old_event = service.create_reminder(
+    service.create_reminder(
         event_id=123,
         rule_id=1,
         channel_id=456,
@@ -240,8 +240,6 @@ def test_update_reminders_for_event_preserves_offset(service):
         scheduled_at=9_400,
     )
 
-    print(old_event)
-
     updated = service.update_reminders_for_event(
         event_id=123,
         name="New name",
@@ -249,8 +247,6 @@ def test_update_reminders_for_event_preserves_offset(service):
         start_time=20_000,
     )
 
-    print(updated)
-    
     assert len(updated) == 1
 
     reminder = updated[0]

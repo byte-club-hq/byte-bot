@@ -359,7 +359,7 @@ class ReminderService:
                         UPDATE reminders
                         SET 
                             event_name = ?,
-                            url = ?,
+                            url = ?
                         WHERE event_id = ?
                             AND sent_at IS NULL
                             AND canceled_at IS NULL

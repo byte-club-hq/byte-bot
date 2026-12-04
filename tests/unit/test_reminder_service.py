@@ -50,7 +50,9 @@ def connection():
             event_start INTEGER NOT NULL,
             scheduled_at INTEGER NOT NULL,
             sent_at INTEGER,
-            canceled_at INTEGER
+            canceled_at INTEGER,
+            occurrence_id TEXT DEFAULT NULL,
+            is_occurrence_override BOOLEAN NOT NULL DEFAULT FALSE
         );
     """)
 
@@ -253,6 +255,35 @@ def test_update_reminders_for_event_preserves_offset(service):
     assert reminder.url == "new-url"
     assert reminder.event_start == 20_000
     assert reminder.scheduled_at == 19_400
+
+
+def test_update_reminders_changing_just_url_name(service):
+    service.create_reminder(
+        event_id=123,
+        rule_id=1,
+        channel_id=456,
+        event_name="Old name",
+        url="old-url",
+        description="description",
+        event_start=10_000,
+        scheduled_at=9_400,
+    )
+
+    updated = service.update_reminders_for_event_description(
+        event_id=123,
+        name="New name",
+        url="new-url",
+    )
+
+    assert len(updated) == 1
+
+    reminder = updated[0]
+
+    assert reminder.event_name == "New name"
+    assert reminder.url == "new-url"
+    assert reminder.event_start == 10_000
+    assert reminder.scheduled_at == 9_400
+
 
 def test_update_does_not_update_sent_reminders(service):
     reminder = service.create_reminder(

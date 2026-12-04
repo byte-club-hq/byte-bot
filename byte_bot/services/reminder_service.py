@@ -87,7 +87,9 @@ class ReminderService:
                         url,
                         description ,
                         event_start,
-                        scheduled_at) -> Reminder | None:
+                        scheduled_at,
+                        occurrence_id=None,
+                        is_occurrence_override=False) -> Reminder | None:
         """Create a new reminder"""
         with self.db.get_connection() as connection:
             with connection:
@@ -101,9 +103,11 @@ class ReminderService:
                         url,
                         description,
                         event_start,
-                        scheduled_at
+                        scheduled_at,
+                        occurrence_id,
+                        is_occurrence_override
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ? )
                     RETURNING {REMINDER_COLUMNS}
                     """,
                     (
@@ -115,6 +119,8 @@ class ReminderService:
                         description ,
                         event_start,
                         scheduled_at,
+                        occurrence_id,
+                        is_occurrence_override,
                     )
                 )
 

@@ -91,10 +91,6 @@ class CustomEvent:
     is_occurrence_override: bool = False # if there the event has an exception for the next ocurrence this will be True
 
 
-def get_datetime(time_str: str) -> datetime:
-    return datetime.fromisoformat(time_str.replace("Z", "+00:00"))
-
-
 def timestamp_to_datetime(timestamp: int | float | None) -> datetime | None:
     if not timestamp:
         return None
@@ -438,6 +434,8 @@ class ReminderCog(commands.Cog):
             description=description,
             event_start=event_start,
             scheduled_at=scheduled_at,
+            occurrence_id=event.occurrence_id,
+            is_occurrence_override=event.is_occurrence_override,
         )
 
         if new_reminder is None:
@@ -575,9 +573,7 @@ class ReminderCog(commands.Cog):
             guild = channel.guild
             data = await self.bot.http.get_scheduled_events(guild_id=guild.id, with_user_count=False)
             events = get_formatted_events(data)
-            # Used for debugging
-            # logger.debug(data)
-            # logger.debug(events)
+        
         except discord.DiscordServerError as e:
             logger.warning(
                 "Discord server error while fetching scheduled events: %s",
@@ -753,7 +749,7 @@ class ReminderCog(commands.Cog):
                         "Discord server error while fetching scheduled event: %s",
                         e,
                     )
-                    return
+                    continue
         
                 except discord.HTTPException as e:
                     logger.warning(
@@ -761,7 +757,7 @@ class ReminderCog(commands.Cog):
                         e.status,
                         e,
                     )
-                    return
+                    continue
                 
                 event = get_formatted_event(raw_event)
                 # If the even has different start time the event show canceled status do not send the reminder

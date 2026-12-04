@@ -146,6 +146,8 @@ def test_create_reminder_creates_reminder(cog):
         description="Custom reminder",
         event_start=event_start,
         scheduled_at=event_start - (30 * 60),
+        occurrence_id=None,
+        is_occurrence_override=False
     )
 
 

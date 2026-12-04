@@ -5,13 +5,8 @@ import time
 import discord
 import pytest
 
-from byte_bot.cogs.reminder import ReminderCog
+from byte_bot.cogs.reminder import get_formatted_events, ReminderCog, CANCELED_EVENT, SCHEDULED_EVENT
 
-from byte_bot.cogs.reminder import (
-    get_formatted_events,
-    CANCELED_EVENT,
-    SCHEDULED_EVENT,
-)
 
 def datetime_to_snowflake(dt: datetime) -> str:
     """Generate a Discord snowflake for a given UTC datetime."""
@@ -19,6 +14,7 @@ def datetime_to_snowflake(dt: datetime) -> str:
     timestamp_ms = int(dt.timestamp() * 1000)
 
     return str((timestamp_ms - discord_epoch) << 22)
+
 
 @pytest.fixture
 def cog():
@@ -147,7 +143,7 @@ def test_create_reminder_creates_reminder(cog):
         event_start=event_start,
         scheduled_at=event_start - (30 * 60),
         occurrence_id=None,
-        is_occurrence_override=False
+        is_occurrence_override=False,
     )
 
 
@@ -328,7 +324,7 @@ def recurring_event():
 
 
 def test_cancelled_recurring_event_occurrence(recurring_event):
-    """A cancelled occurrence should be marked as cancelled. 
+    """A cancelled occurrence should be marked as cancelled.
     Only for the cancelled event. Not cancelling the whole recurrent event"""
 
     recurring_event["guild_scheduled_event_exceptions"] = [
@@ -343,26 +339,16 @@ def test_cancelled_recurring_event_occurrence(recurring_event):
         }
     ]
 
-    recurring_event["scheduled_start_time"] = (
-        "2026-11-16T18:00:00+00:00"
-    )
+    recurring_event["scheduled_start_time"] = "2026-11-16T18:00:00+00:00"
 
     # The exception must identify the original occurrence.
     # We construct the snowflake from its Unix timestamp.
 
-    timestamp = int(
-        datetime.fromisoformat(
-            recurring_event["scheduled_start_time"]
-        ).timestamp()
-    )
+    timestamp = int(datetime.fromisoformat(recurring_event["scheduled_start_time"]).timestamp())
 
-    exception_id = str(
-        ((timestamp * 1000 - 1420070400000) << 22)
-    )
+    exception_id = str(((timestamp * 1000 - 1420070400000) << 22))
 
-    recurring_event["guild_scheduled_event_exceptions"][0][
-        "event_exception_id"
-    ] = exception_id
+    recurring_event["guild_scheduled_event_exceptions"][0]["event_exception_id"] = exception_id
 
     event = get_formatted_events([recurring_event])[0]
 
@@ -382,20 +368,15 @@ def test_cancelled_recurring_event_occurrence_all(recurring_event):
     assert event.status == CANCELED_EVENT
     assert event.is_canceled is True
 
+
 def test_recurring_event_occurrence_start_time_changed(recurring_event):
     """A modified occurrence should use its new scheduled start time."""
 
-    original_start = int(
-        datetime.fromisoformat(
-            recurring_event["scheduled_start_time"]
-        ).timestamp()
-    )
+    original_start = int(datetime.fromisoformat(recurring_event["scheduled_start_time"]).timestamp())
 
     new_start = "2026-11-16T20:00:00+00:00"
 
-    exception_id = str(
-        ((original_start * 1000 - 1420070400000) << 22)
-    )
+    exception_id = str(((original_start * 1000 - 1420070400000) << 22))
 
     recurring_event["guild_scheduled_event_exceptions"] = [
         {
@@ -418,19 +399,13 @@ def test_recurring_event_occurrence_start_time_changed(recurring_event):
 
 def test_unrelated_exception_does_not_modify_event(recurring_event):
 
-    original_start = datetime.fromisoformat(
-        recurring_event["scheduled_start_time"]
-    )
+    original_start = datetime.fromisoformat(recurring_event["scheduled_start_time"])
 
-    unrelated_start = datetime(
-        2026, 11, 23, 18, 0, tzinfo=timezone.utc
-    )
+    unrelated_start = datetime(2026, 11, 23, 18, 0, tzinfo=timezone.utc)
 
     recurring_event["guild_scheduled_event_exceptions"] = [
         {
-            "event_exception_id": datetime_to_snowflake(
-                unrelated_start
-            ),
+            "event_exception_id": datetime_to_snowflake(unrelated_start),
             "scheduled_start_time": None,
             "scheduled_end_time": None,
             "is_canceled": True,

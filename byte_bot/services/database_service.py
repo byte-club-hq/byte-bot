@@ -36,6 +36,25 @@ class DatabaseService:
         finally:
             connection.close()
 
+    def _add_column_if_missing(
+        self,
+        connection: sqlite3.Connection,
+        table: str,
+        column: str,
+        definition: str,
+    ) -> None:
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                f"PRAGMA table_info({table})"
+            ).fetchall()
+        }
+
+        if column not in columns:
+            connection.execute(
+                f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+            )
+
     def initialize(self) -> None:
         # Safe to call on every startup; this only creates the table if it's missing.
         with self.get_connection() as connection:
@@ -102,6 +121,20 @@ class DatabaseService:
                         canceled_at INTEGER
                     )
                     """
+                )
+
+                self._add_column_if_missing(
+                    connection,
+                    "reminders",
+                    "occurrence_id",
+                    "TEXT DEFAULT NULL",
+                )
+
+                self._add_column_if_missing(
+                    connection,
+                    "reminders",
+                    "is_occurrence_override",
+                    "BOOLEAN NOT NULL DEFAULT FALSE",
                 )
 
     def upsert_user(

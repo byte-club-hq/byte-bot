@@ -27,6 +27,8 @@ class Reminder:
     scheduled_at: int
     sent_at: int | None
     canceled_at: int | None
+    occurrence_id: str | None
+    is_occurrence_override: bool
 
 REMINDER_COLUMNS = """
     id,
@@ -39,7 +41,9 @@ REMINDER_COLUMNS = """
     event_start,
     scheduled_at,
     sent_at,
-    canceled_at
+    canceled_at,
+    occurrence_id,
+    is_occurrence_override
 """
 
 def row_to_rule(row: sqlite3.Row) -> ReminderRule:
@@ -66,6 +70,8 @@ def row_to_reminder(row: sqlite3.Row) -> Reminder:
         scheduled_at=row["scheduled_at"],
         sent_at=row["sent_at"],
         canceled_at=row["canceled_at"],
+        occurrence_id=row["occurrence_id"],
+        is_occurrence_override=row["is_occurrence_override"]
     )
 
 
@@ -81,7 +87,9 @@ class ReminderService:
                         url,
                         description ,
                         event_start,
-                        scheduled_at) -> Reminder | None:
+                        scheduled_at,
+                        occurrence_id=None,
+                        is_occurrence_override=False) -> Reminder | None:
         """Create a new reminder"""
         with self.db.get_connection() as connection:
             with connection:
@@ -95,9 +103,11 @@ class ReminderService:
                         url,
                         description,
                         event_start,
-                        scheduled_at
+                        scheduled_at,
+                        occurrence_id,
+                        is_occurrence_override
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ? )
                     RETURNING {REMINDER_COLUMNS}
                     """,
                     (
@@ -109,6 +119,8 @@ class ReminderService:
                         description ,
                         event_start,
                         scheduled_at,
+                        occurrence_id,
+                        is_occurrence_override,
                     )
                 )
 
@@ -308,7 +320,7 @@ class ReminderService:
         return cursor.rowcount > 0
 
 
-    def update_reminders_for_event(self, event_id, name, url, start_time):
+    def update_reminders_for_event(self, event_id, name, url, start_time, occurrence_id=None, is_occurrence_override=False):
         with self.db.get_connection() as connection:
             with connection:
                 cursor = connection.execute(
@@ -318,7 +330,9 @@ class ReminderService:
                         event_name = ?,
                         url = ?,
                         event_start = ?,
-                        scheduled_at = ? - (event_start - scheduled_at)
+                        scheduled_at = ? - (event_start - scheduled_at),
+                        occurrence_id = ?,
+                        is_occurrence_override = ?
                     WHERE event_id = ?
                         AND sent_at IS NULL
                         AND canceled_at IS NULL
@@ -330,17 +344,48 @@ class ReminderService:
                         url,
                         start_time,
                         start_time,
-                        event_id
+                        occurrence_id,
+                        is_occurrence_override,
+                        event_id,
                     ),
                 )
 
                 rows = cursor.fetchall()
-
+        
         return [
             row_to_reminder(row)
             for row in rows
         ]
 
+    def update_reminders_for_event_description(self, event_id, name, url):
+            with self.db.get_connection() as connection:
+                with connection:
+                    cursor = connection.execute(
+                        f"""
+                        UPDATE reminders
+                        SET 
+                            event_name = ?,
+                            url = ?
+                        WHERE event_id = ?
+                            AND sent_at IS NULL
+                            AND canceled_at IS NULL
+                        RETURNING {REMINDER_COLUMNS}
+                            
+                        """,
+                        (
+                            name,
+                            url,
+                            event_id,
+                        ),
+                    )
+    
+                    rows = cursor.fetchall()
+            
+            return [
+                row_to_reminder(row)
+                for row in rows
+            ]
+    
     def remove_rule(self, rule_id: int, timestamp: int) -> bool:
 
         self.cancel_reminder_by_rule(rule_id, timestamp)
